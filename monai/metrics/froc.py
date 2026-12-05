@@ -133,7 +133,7 @@ def compute_froc_curve_data(
         fp_probs: an array that contains the probabilities of the false positive detections for all
             images under evaluation.
         tp_probs: an array that contains the probabilities of the True positive detections for all
-            images under evaluation.
+            images under evaluation. Zero represents a target with no matching detection.
         num_targets: the total number of targets (excluding `labels_to_exclude`) for all images under evaluation.
         num_images: the number of images under evaluation.
 
@@ -146,8 +146,10 @@ def compute_froc_curve_data(
         tp_probs = tp_probs.detach().cpu().numpy()
 
     total_fps, total_tps = [], []
-    all_probs = sorted(set(list(fp_probs) + list(tp_probs)))
-    for thresh in all_probs[1:]:
+    thresholds = set(fp_probs).union(tp_probs)
+    # A threshold of zero would count missed targets as detections.
+    thresholds.discard(0)
+    for thresh in sorted(thresholds):
         total_fps.append((fp_probs >= thresh).sum())
         total_tps.append((tp_probs >= thresh).sum())
     total_fps.append(0)

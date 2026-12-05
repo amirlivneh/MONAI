@@ -168,6 +168,26 @@ class TestComputeFrocScore(unittest.TestCase):
         score = compute_froc_score(fps_per_image, total_sensitivity, thresholds)
         np.testing.assert_allclose(score, expected_score, rtol=1e-5)
 
+    @parameterized.expand(
+        [
+            ("all_detected", np.array([]), np.array([0.9, 0.8]), [0, 0, 0], [1.0, 0.5, 0.0], 1.0),
+            ("missed_target", torch.tensor([]), torch.tensor([0.9, 0.0]), [0, 0], [0.5, 0.0], 0.5),
+            (
+                "lowest_score_is_false_positive",
+                np.array([0.6]),
+                np.array([0.9, 0.8]),
+                [1, 0, 0, 0],
+                [1.0, 1.0, 0.5, 0.0],
+                1.0,
+            ),
+        ]
+    )
+    def test_nonzero_thresholds(self, _name, fp_probs, tp_probs, expected_fps, expected_sensitivity, expected_score):
+        fps_per_image, total_sensitivity = compute_froc_curve_data(fp_probs, tp_probs, num_targets=2, num_images=1)
+        np.testing.assert_array_equal(fps_per_image, expected_fps)
+        np.testing.assert_array_equal(total_sensitivity, expected_sensitivity)
+        self.assertEqual(compute_froc_score(fps_per_image, total_sensitivity), expected_score)
+
 
 if __name__ == "__main__":
     unittest.main()
