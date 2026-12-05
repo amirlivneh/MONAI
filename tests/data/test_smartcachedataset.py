@@ -193,6 +193,47 @@ class TestSmartCacheDataset(unittest.TestCase):
         SmartCacheDataset(data=data_list, transform=None, cache_rate=0.5, replace_rate=0.4, shuffle=True)
         np.testing.assert_allclose(data_list, data_list_backup)
 
+    def test_restart_keeps_window(self):
+        # `shutdown()` followed by `start()` (e.g. `SmartCacheHandler` across several `trainer.run()` calls)
+        # must keep the cache equal to the sliding window and keep cycling through every item
+        n, cache_num = 6, 3
+        dataset = SmartCacheDataset(
+            data=list(range(n)), transform=None, cache_num=cache_num, replace_rate=1 / 3, shuffle=False, progress=False
+        )
+        seen = set()
+        dataset.start()
+        try:
+            for epoch in range(3 * n):
+                expected = [(epoch + k) % n for k in range(cache_num)]
+                self.assertEqual([dataset[i] for i in range(len(dataset))], expected, f"epoch {epoch}")
+                seen.update(expected)
+                dataset.update_cache()
+                if epoch % 2 == 1:
+                    dataset.shutdown()
+                    dataset.start()
+        finally:
+            dataset.shutdown()
+        self.assertEqual(seen, set(range(n)))
+
+    def test_set_data_resets_window(self):
+        dataset = SmartCacheDataset(
+            data=list(range(10)), transform=None, cache_rate=0.5, replace_rate=0.4, shuffle=False, progress=False
+        )
+        dataset.start()
+        dataset.update_cache()
+        self.assertEqual([dataset[i] for i in range(5)], [2, 3, 4, 5, 6])
+        dataset.shutdown()
+        # replacements loaded from the previous data must not leak into the new data
+        dataset.set_data(data=list(range(-10, 0)))
+        self.assertFalse(dataset._replace_done)  # the old replacements must be recomputed before use
+        self.assertEqual([dataset[i] for i in range(5)], [-10, -9, -8, -7, -6])
+        dataset.start()
+        try:
+            dataset.update_cache()
+            self.assertEqual([dataset[i] for i in range(5)], [-8, -7, -6, -5, -4])
+        finally:
+            dataset.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1015,8 +1015,12 @@ class SmartCacheDataset(Randomizable, CacheDataset[T_co]):
         3. Call `update_cache()` before every epoch to replace training items.
         4. Call `shutdown()` when training ends.
 
+    Calling `shutdown()` and then `start()` again (for example, `SmartCacheHandler` across several
+    `trainer.run()` calls) resumes the replacement cycle where it stopped.
+
     During training call `set_data()` to update input data and recompute cache content, note to call
-    `shutdown()` to stop first, then update data and call `start()` to restart.
+    `shutdown()` to stop first, then update data and call `start()` to restart. `set_data()` restarts the
+    replacement cycle from the beginning of the new data.
 
     Note:
         This replacement will not work for below cases:
@@ -1128,6 +1132,13 @@ class SmartCacheDataset(Randomizable, CacheDataset[T_co]):
             data = copy(data)
             self.randomize(data)
         super().set_data(data)
+        # the cache now holds the first `cache_num` items of the new data: restart the replacement window
+        # from the beginning and drop any replacements that were loaded from the previous data
+        with self._update_lock:
+            self._start_pos = 0
+            self._replace_done = False
+            if hasattr(self, "_replace_data_idx"):  # not created yet when called from `__init__`
+                self._compute_data_idx()
 
     def randomize(self, data: Sequence) -> None:
         try:
@@ -1212,9 +1223,9 @@ class SmartCacheDataset(Randomizable, CacheDataset[T_co]):
         """
         with self._update_lock:
             if self._replace_done:
+                # keep `_start_pos`: `_cache` still holds the window starting at it, so the
+                # replacement cycle can resume from here after `start()`
                 self._round = 0
-                self._start_pos = 0
-                self._compute_data_idx()
                 self._replace_done = False
                 return True
             return False
