@@ -103,6 +103,25 @@ class TestDecoderOnlyTransformer(unittest.TestCase):
 
             net.load_old_state_dict(torch.load(weight_path, weights_only=True), verbose=False)
 
+    def test_load_old_state_dict_renamed_norms(self):
+        params = {
+            "num_tokens": 10,
+            "max_seq_len": 16,
+            "attn_layers_dim": 8,
+            "attn_layers_depth": 2,
+            "attn_layers_heads": 2,
+            "with_cross_attention": True,
+        }
+        expected = {k: torch.randn_like(v) for k, v in DecoderOnlyTransformer(**params).state_dict().items()}
+        old_state_dict = {
+            k.replace("norm2", "norm3").replace("norm_cross_attn", "norm2"): v for k, v in expected.items()
+        }
+
+        net = DecoderOnlyTransformer(**params)
+        net.load_old_state_dict(old_state_dict)
+        for k, v in net.state_dict().items():
+            torch.testing.assert_close(v, expected[k])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -140,17 +140,19 @@ class DecoderOnlyTransformer(nn.Module):
                 if k not in new_state_dict:
                     print(f"key {k} not found in new state dict")
 
+        # fix the renamed norm blocks first  norm2 -> norm_cross_attention , norm3 -> norm2
+        for k in list(old_state_dict.keys()):
+            if "norm3" in k:
+                norm2_key = k.replace("norm3", "norm2")
+                if norm2_key in old_state_dict:
+                    new_state_dict[k.replace("norm3", "norm_cross_attn")] = old_state_dict.pop(norm2_key)
+                new_state_dict[norm2_key] = old_state_dict.pop(k)
+
         # copy over all matching keys
         for k in new_state_dict:
             if k in old_state_dict:
                 new_state_dict[k] = old_state_dict.pop(k)
 
-        # fix the renamed norm blocks first  norm2 -> norm_cross_attention , norm3 -> norm2
-        for k in list(old_state_dict.keys()):
-            if "norm2" in k:
-                new_state_dict[k.replace("norm2", "norm_cross_attn")] = old_state_dict.pop(k)
-            if "norm3" in k:
-                new_state_dict[k.replace("norm3", "norm2")] = old_state_dict.pop(k)
         if verbose:
             # print all remaining keys in old_state_dict
             print("remaining keys in old_state_dict:", old_state_dict.keys())
