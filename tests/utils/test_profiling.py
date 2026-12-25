@@ -14,18 +14,41 @@ from __future__ import annotations
 import datetime
 import os
 import unittest
+from contextlib import redirect_stdout
 from io import StringIO
+from unittest.mock import patch
 
 import torch
+from parameterized import parameterized
 
 import monai.transforms as mt
 from monai.data import Dataset, ThreadDataLoader
 from monai.utils import first, optional_import
 from monai.utils.enums import CommonKeys
-from monai.utils.profiling import ProfileHandler, ProfileResult, WorkflowProfiler
+from monai.utils.profiling import (
+    ProfileHandler,
+    ProfileResult,
+    WorkflowProfiler,
+    torch_profiler_time_cpu_gpu,
+    torch_profiler_time_end_to_end,
+)
 from tests.test_utils import SkipIfNoModule
 
 pd, _ = optional_import("pandas")
+
+
+class TestTorchProfilerDecorators(unittest.TestCase):
+    @parameterized.expand(
+        [
+            [torch_profiler_time_cpu_gpu, r"^cpu time: \d+\.\d{3}(us|ms|s), gpu time: \d+\.\d{3}(us|ms|s)\n$"],
+            [torch_profiler_time_end_to_end, r"^End-to-end time: \d+\.\d{3}(us|ms|s)\n$"],
+        ]
+    )
+    def test_printed_time(self, decorator, expected):
+        with patch("torch.cuda.synchronize"), redirect_stdout(StringIO()) as out:
+            result = decorator(torch.add)(torch.ones(2), 1)
+        self.assertRegex(out.getvalue(), expected)
+        torch.testing.assert_close(result, torch.full((2,), 2.0))
 
 
 class TestWorkflowProfiler(unittest.TestCase):

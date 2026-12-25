@@ -48,6 +48,15 @@ __all__ = [
 ]
 
 
+def _format_time(time_us: float) -> str:
+    """Format a time given in microseconds with a suitable unit."""
+    if time_us >= 1e6:
+        return f"{time_us / 1e6:.3f}s"
+    if time_us >= 1e3:
+        return f"{time_us / 1e3:.3f}ms"
+    return f"{time_us:.3f}us"
+
+
 def torch_profiler_full(func):
     """
     A decorator which will run the torch profiler for the decorated function,
@@ -79,11 +88,8 @@ def torch_profiler_time_cpu_gpu(func):
         with torch.autograd.profiler.profile(use_device="cuda") as prof:
             result = func(*args, **kwargs)
 
-        cpu_time = prof.self_cpu_time_total
-        gpu_time = sum(evt.self_cuda_time_total for evt in prof.function_events)
-
-        cpu_time = torch.autograd.profiler.format_time(cpu_time)  # type: ignore
-        gpu_time = torch.autograd.profiler.format_time(gpu_time)  # type: ignore
+        cpu_time = _format_time(prof.self_cpu_time_total)
+        gpu_time = _format_time(sum(evt.self_device_time_total for evt in prof.function_events))
 
         print(f"cpu time: {cpu_time}, gpu time: {gpu_time}", flush=True)
 
@@ -110,7 +116,7 @@ def torch_profiler_time_end_to_end(func):
         end = perf_counter()
 
         total_time = (end - start) * 1e6
-        total_time_str = torch.autograd.profiler.format_time(total_time)  # type: ignore
+        total_time_str = _format_time(total_time)
         print(f"End-to-end time: {total_time_str}", flush=True)
 
         return result
