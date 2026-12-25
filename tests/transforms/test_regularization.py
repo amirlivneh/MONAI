@@ -83,6 +83,17 @@ class TestCutMix(unittest.TestCase):
             self.assertEqual(output.shape, sample.shape)
             self.assertTrue(any(not torch.allclose(sample, cutmix(sample)) for _ in range(10)))
 
+    def test_cutmix_class_labels(self):
+        for dims in [2, 3]:
+            for dtype in [torch.float32, torch.int64]:
+                labels = torch.eye(6, dtype=dtype)
+                sample = torch.eye(6).reshape((6, 6) + (1,) * dims).expand((6, 6) + (32,) * dims)
+                cutmix = CutMixd(["img"], 6, label_keys=["lbl"])
+                cutmix.set_random_state(seed=0)
+                output = cutmix({"img": sample, "lbl": labels})
+                self.assertFalse(torch.allclose(output["img"], sample))
+                assert_allclose(output["lbl"], output["img"].flatten(2).mean(2), type_test=False, atol=1e-5)
+
     def test_cutmixd(self):
         for dims in [2, 3]:
             shape = (6, 3) + (32,) * dims

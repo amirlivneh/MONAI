@@ -115,6 +115,10 @@ class CutMix(Mixer):
         To ensure determinism, the new implementation will now generate the same label for
         the same input image when using the same operation.
 
+        Class labels of shape (batch_size, num_classes) are averaged, weighted by the fraction of
+        pixels that each image contributes. All other labels, such as segmentation masks, are
+        mixed in the same way as the images.
+
         The most common use case is something close to:
 
     .. code-block:: python
@@ -129,8 +133,8 @@ class CutMix(Mixer):
 
     """
 
-    def apply(self, data: torch.Tensor):
-        weights, perm, coords = self._params
+    def _get_mask(self, data: torch.Tensor) -> torch.Tensor:
+        weights, _, coords = self._params
         nsamples, _, *dims = data.shape
         if len(weights) != nsamples:
             raise ValueError(f"Expected batch of size: {len(weights)}, but got {nsamples}")
@@ -140,16 +144,19 @@ class CutMix(Mixer):
             lengths = [d * sqrt(1 - weight) for d in dims]
             idx = [slice(None)] + [slice(c, min(ceil(c + ln), d)) for c, ln, d in zip(coords, lengths, dims)]
             mask[s][idx] = 0
+        return mask
 
+    def apply(self, data: torch.Tensor):
+        _, perm, _ = self._params
+        mask = self._get_mask(data)
         return mask * data + (1 - mask) * data[perm, ...]
 
-    def apply_on_labels(self, labels: torch.Tensor):
-        weights, perm, _ = self._params
-        nsamples, *dims = labels.shape
-        if len(weights) != nsamples:
-            raise ValueError(f"Expected batch of size: {len(weights)}, but got {nsamples}")
+    def apply_on_labels(self, labels: torch.Tensor, data: torch.Tensor):
+        _, perm, _ = self._params
+        if len(labels) != len(data):
+            raise ValueError(f"Expected batch of size: {len(data)}, but got {len(labels)}")
 
-        mixweight = weights[(Ellipsis,) + (None,) * len(dims)]
+        mixweight = self._get_mask(data).float().flatten(1).mean(1, keepdim=True)
         return mixweight * labels + (1 - mixweight) * labels[perm, ...]
 
     def __call__(self, data: torch.Tensor, labels: torch.Tensor | None = None, randomize=True):
@@ -162,7 +169,11 @@ class CutMix(Mixer):
         augmented = convert_to_dst_type(self.apply(data_t), dst=data)[0]
 
         if labels is not None:
-            augmented_label = convert_to_dst_type(self.apply(labels_t), dst=labels)[0]
+            if labels_t.ndim == 2:
+                mixed_labels = self.apply_on_labels(labels_t, data_t)
+                augmented_label = convert_to_dst_type(mixed_labels, dst=labels, dtype=mixed_labels.dtype)[0]
+            else:
+                augmented_label = convert_to_dst_type(self.apply(labels_t), dst=labels)[0]
         return (augmented, augmented_label) if labels is not None else augmented
 
 
