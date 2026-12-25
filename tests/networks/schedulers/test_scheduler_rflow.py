@@ -89,6 +89,16 @@ class TestRFlowScheduler(unittest.TestCase):
             sample, _ = scheduler.step(model_output=model_output, timestep=t, sample=sample)
         assert_allclose(sample, expected_output, rtol=1e-3, atol=1e-3)
 
+    @parameterized.expand([[True], [False]])
+    def test_exact_velocity_reaches_image(self, use_discrete_timesteps):
+        scheduler = RFlowScheduler(use_discrete_timesteps=use_discrete_timesteps)
+        scheduler.set_timesteps(num_inference_steps=30)
+        image, noise = torch.rand(1, 1, 8, 8), torch.randn(1, 1, 8, 8)
+        sample = noise
+        for t, next_t in zip(scheduler.timesteps, [*scheduler.timesteps[1:], 0]):
+            sample, _ = scheduler.step(model_output=image - noise, timestep=t, sample=sample, next_timestep=next_t)
+        assert_allclose(sample, image, rtol=0, atol=1e-4)
+
     def test_set_timesteps(self):
         scheduler = RFlowScheduler(num_train_timesteps=1000)
         scheduler.set_timesteps(num_inference_steps=100, input_img_size_numel=16 * 16 * 16)

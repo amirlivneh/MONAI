@@ -281,16 +281,16 @@ class RFlowScheduler(Scheduler):
         return t
 
     def step(
-        self, model_output: torch.Tensor, timestep: int, sample: torch.Tensor, next_timestep: int | None = None
+        self, model_output: torch.Tensor, timestep: float, sample: torch.Tensor, next_timestep: float | None = None
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """
         Predicts the next sample in the diffusion process.
 
         Args:
             model_output (torch.Tensor): Output from the trained diffusion model.
-            timestep (int): Current timestep in the diffusion chain.
+            timestep (float): Current timestep in the diffusion chain.
             sample (torch.Tensor): Current sample in the process.
-            next_timestep (Union[int, None]): Optional next timestep.
+            next_timestep (Union[float, None]): Optional next timestep.
 
         Returns:
             tuple[torch.Tensor, torch.Tensor]: Predicted sample at the next step and additional info.
@@ -305,10 +305,7 @@ class RFlowScheduler(Scheduler):
         v_pred = model_output
 
         if next_timestep is not None:
-            next_timestep = int(next_timestep)
-            dt: float = (
-                float(timestep - next_timestep) / self.num_train_timesteps
-            )  # Now next_timestep is guaranteed to be int
+            dt: float = float(timestep - next_timestep) / self.num_train_timesteps
         else:
             dt = (
                 1.0 / float(self.num_inference_steps) if self.num_inference_steps > 0 else 0.0
