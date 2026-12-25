@@ -210,6 +210,28 @@ class TestControlNet(unittest.TestCase):
 
             net.load_old_state_dict(torch.load(weight_path, weights_only=True), verbose=False)
 
+    @parameterized.expand([[True], [False]])
+    @skipUnless(has_einops, "Requires einops")
+    def test_load_old_state_dict_self_attention(self, include_fc):
+        params = {
+            "spatial_dims": 2,
+            "in_channels": 1,
+            "num_res_blocks": 1,
+            "channels": (8, 8),
+            "attention_levels": (False, True),
+            "norm_num_groups": 8,
+            "include_fc": include_fc,
+        }
+        expected = {k: torch.randn_like(v) for k, v in ControlNet(**params).state_dict().items()}
+        old_state_dict = {
+            k.replace("attn.out_proj", "proj_attn").replace("attn.to_", "to_"): v for k, v in expected.items()
+        }
+
+        net = ControlNet(**params)
+        net.load_old_state_dict(old_state_dict)
+        for k, v in net.state_dict().items():
+            torch.testing.assert_close(v, expected[k])
+
 
 if __name__ == "__main__":
     unittest.main()
